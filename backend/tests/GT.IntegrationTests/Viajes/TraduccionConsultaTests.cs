@@ -60,7 +60,7 @@ public class TraduccionConsultaTests(AplicacionDePrueba app) : IClassFixture<Apl
         Assert.Contains("CambiosDeEstadoViaje", sql, StringComparison.Ordinal);
 
         // La búsqueda usa la colación explícita, que es lo que la hace insensible a acentos.
-        Assert.Contains("Latin1_General_CI_AI", sql, StringComparison.Ordinal);
+        Assert.Contains("Modern_Spanish_100_CI_AI", sql, StringComparison.Ordinal);
 
         // Y la paginación se resolvió en la base: 20 filas pedidas, no filtradas después.
         Assert.Contains("FETCH NEXT", sql, StringComparison.Ordinal);
