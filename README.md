@@ -22,11 +22,15 @@ liquidaciones, adelantos de sueldo y flota.
    cd gt-logistica
    ```
 
-2. **Definir las dos contraseñas** (sólo la primera vez):
+2. **Definir las credenciales externas** y preparar el usuario SQL del seeder:
 
    ```bash
-   cp .env.template .env    # y completá GT_SQL_PASSWORD y GT_ADMIN_PASSWORD_INICIAL
+   cp .env.template .env    # completá las variables indicadas en el archivo
    ```
+
+   Un administrador SQL debe crear la base `GtLogistica` y un usuario separado de `sa`,
+   con permisos para migraciones, Snapshot y propiedades extendidas. Configurá ese usuario
+   en `GT_SEED_SQL_USER` y `GT_SEED_SQL_PASSWORD`. El seeder rechaza `sa`.
 
 3. **Levantar los servicios:**
 
@@ -39,10 +43,10 @@ migraciones, semillas estructurales, habilita Snapshot y carga el dataset integr
 de arrancar backend y frontend. Sólo actúa con Development y `GT_SEED_DEMO=true`; la API no
 ejecuta el generador. En arranques posteriores valida la versión y no duplica registros.
 
-El dataset permite recorrer los módulos integrados y Reportes de octubre de 2026 con nombres y
-conceptos de presentación. Incluye 50 empleados del padrón integrado en main. Cuenta administradora
-de desarrollo: `administrador`. Su contraseña proviene de `GT_DEMO_PASSWORD` externa o, si no
-se define, de `GT_ADMIN_PASSWORD_INICIAL`; nunca se imprime ni se versiona.
+El dataset permite recorrer los módulos integrados desde octubre de 2025 hasta noviembre de 2026.
+Incluye 50 empleados y las cuentas `administrador`, `gerencia`, `operaciones` y `tesoreria`.
+Las cuentas nuevas usan `GT_DEMO_PASSWORD`; las existentes conservan su contraseña y deben tener
+un estado y roles compatibles. La cuenta inicial `admin` es independiente.
 
 ```bash
 docker compose ps
@@ -64,8 +68,9 @@ Para detener los contenedores: `docker compose down`. Si corre sin `-d`, alcanza
 |---|---|
 | `GT_ADMIN_PASSWORD_INICIAL` | Contraseña del administrador inicial. Obligatoria **sólo mientras el usuario `admin` no exista**: una vez creado podés borrarla, porque la contraseña ya vive hasheada en la base |
 | `GT_SQL_PASSWORD` | Contraseña de `sa` en el SQL Server de desarrollo |
+| `GT_SEED_SQL_USER`, `GT_SEED_SQL_PASSWORD` | Credenciales externas del usuario SQL dedicado al seeder, distinto de `sa` |
 | `GT_SEED_DEMO` | Habilitación explícita del one-shot de desarrollo; `true` en Compose por defecto, `false` lo desactiva |
-| `GT_DEMO_PASSWORD` | Contraseña local de las cuentas DEMO; fallback al password inicial externo sólo si está definido |
+| `GT_DEMO_PASSWORD` | Contraseña de las cuentas nuevas del seed; no modifica cuentas existentes |
 
 Los comandos del día a día:
 

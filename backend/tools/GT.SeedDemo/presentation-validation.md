@@ -1,4 +1,55 @@
-# Dataset de presentación — DEMO015 v2
+# Dataset de presentación — DEMO015
+
+## Validación local de la versión 4
+
+Generación en SQL Server 2022 aislado, base `GtLogistica`, con usuario dedicado distinto
+de `sa`; sin conexión al VPS. Período de viajes: 01/10/2025–28/11/2026. Son 1.530
+viajes: 1.080 históricos y los 450 del generador anterior. No se agregaron migraciones.
+
+| Mes | Viajes | Facturas | Facturado ARS | Cobros | Cobrado ARS | Facturas proveedor | Liquidaciones | Pagos | Pagos ARS | Movimientos |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2025-10 | 98 | 25 | 105.393.238,50 | 4 | 14.184.200,80 | 11 | 13 | 3 | 279.510,00 | 7 |
+| 2025-11 | 112 | 25 | 121.620.737,26 | 16 | 62.666.408,20 | 13 | 14 | 12 | 44.731.280,00 | 8 |
+| 2025-12 | 88 | 24 | 99.626.441,42 | 21 | 104.554.309,20 | 10 | 13 | 15 | 71.277.107,00 | 6 |
+| 2026-01 | 72 | 24 | 83.303.044,11 | 20 | 84.911.065,14 | 9 | 14 | 12 | 47.462.855,00 | 5 |
+| 2026-02 | 95 | 24 | 107.926.277,91 | 20 | 76.598.930,21 | 11 | 14 | 13 | 45.838.793,00 | 7 |
+| 2026-03 | 119 | 25 | 132.229.020,22 | 20 | 93.276.346,90 | 14 | 14 | 14 | 54.683.893,00 | 9 |
+| 2026-04 | 126 | 25 | 146.426.837,15 | 21 | 101.672.813,99 | 14 | 14 | 14 | 60.885.506,00 | 9 |
+| 2026-05 | 134 | 24 | 160.217.487,87 | 21 | 108.755.544,15 | 14 | 13 | 15 | 76.895.742,00 | 10 |
+| 2026-06 | 121 | 24 | 146.578.078,68 | 20 | 135.566.582,58 | 13 | 14 | 13 | 66.588.115,00 | 9 |
+| 2026-07 | 115 | 24 | 142.140.245,17 | 20 | 124.581.733,10 | 12 | 13 | 15 | 75.832.152,00 | 8 |
+| 2026-08 | 80 | 25 | 29.369.553,63 | 24 | 105.149.319,44 | 33 | 15 | 18 | 72.520.721,84 | 46 |
+| 2026-09 | 100 | 30 | 41.720.262,45 | 5 | 34.008.261,21 | 33 | 15 | 1 | 126.445,00 | 45 |
+| 2026-10 | 200 | 70 | 108.839.439,33 | 40 | 58.972.777,62 | 32 | 15 | 27 | 214.031.323,67 | 47 |
+| 2026-11 | 70 | 15 | 21.949.494,83 | 5 | 5.677.633,39 | 22 | 15 | 16 | 24.324.642,94 | 47 |
+
+El total de la tabla suma los documentos emitidos, incluidos anulados; el dashboard
+aplica su criterio de vigencia. Los pagos cuentan órdenes de proveedor y pagos manuales
+de liquidación, excluyendo la contraparte generada por una orden de proveedor para no
+contarla dos veces. Las liquidaciones se agrupan por período liquidado.
+
+El inventario contiene 384 facturas de clientes, 241 de proveedores, 196 liquidaciones,
+145 órdenes de liquidación, 94 órdenes de proveedor, 263 movimientos, 68 cheques,
+28 transferencias y cuatro medios en efectivo. Incluye 35 clientes, 30 proveedores,
+21 transportistas, 50 choferes, 50 empleados y 75 vehículos. Las fechas de vencimiento
+de instrumentos pueden ser posteriores al corte; sus emisiones y hechos no lo son.
+
+Segunda ejecución: sin inserciones. Comparación entre dos bases con IDs distintos: 239 pagos, cero diferencias por contraparte, período, fecha, importe y estado. Reset probado en bases aisladas: PK propias eliminadas y datos ajenos conservados. Atomicidad de metadata y rechazo por referencia
+ajena verificados. SQL `DBCC CHECKCONSTRAINTS` sin violaciones; pagos por liquidación,
+medios por orden y cierres de caja cuadran; viajes, cobros, órdenes y movimientos dentro
+del período. Once migraciones aplicadas. El dashboard de octubre conservó facturado
+$ 106.720.447,40, cobrado $ 58.972.777,62, liquidado $ 131.312.711,22 y pagado
+$ 175.164.139,33.
+
+El smoke HTTP comprobó los cuatro accesos y permisos representativos, 24 endpoints,
+42 exportaciones PDF/XLSX en octubre, 12 y 14 meses y los 498 comprobantes y adjuntos
+disponibles en las cuatro clases (facturas de clientes, proveedores, choferes y vehículos).
+La inspección SQL encontró cero coincidencias prohibidas en 3.510 filas y 94 columnas
+textuales; PDF, XLSX y nombres descargables del smoke se inspeccionaron por separado.
+El dominio de facturación sólo admite cobro completo por factura; no se inventaron
+cobros parciales de clientes. Los pagos de liquidaciones sí pueden ser parciales.
+
+## Evidencia histórica de la versión 2
 
 Aceptación local de DEMO015 v2: 23/10/2026.
 Alcance de pruebas: build y verificaciones focales; sin suites completas.
@@ -186,7 +237,7 @@ Segunda ejecución: «Dataset DEMO015 existente. No se generan registros.»;
 requieren reset explícito: no se migran destructivamente durante el arranque.
 
 Login de presentación: administrador. También gerencia, operaciones, tesoreria.
-Password externa GT_DEMO_PASSWORD o fallback GT_ADMIN_PASSWORD_INICIAL; no se imprime.
+La versión 4 usa GT_DEMO_PASSWORD externa para cuentas nuevas; las existentes conservan su contraseña.
 
 Las capturas, logs y archivos de ejecución se conservan fuera del repositorio.
 No versionarlos, ni incluir .env, volúmenes, bin/obj o credenciales.

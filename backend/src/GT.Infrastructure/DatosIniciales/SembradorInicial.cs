@@ -237,6 +237,10 @@ public class SembradorInicial(GtDbContext contexto, IHasheadorPassword hasheador
         ],
     };
 
+    /// <summary>Permisos estructurales esperados para comprobar compatibilidad sin modificar el rol.</summary>
+    public static IReadOnlyList<string> PermisosInicialesDe(string codigo) =>
+        PermisosPorRol.TryGetValue(codigo, out var permisos) ? Array.AsReadOnly(permisos) : [];
+
     /// <param name="passwordInicial">
     /// Valor de <c>GT_ADMIN_PASSWORD_INICIAL</c>. Sólo hace falta cuando el usuario administrador
     /// todavía no existe; una vez sembrado, puede venir vacío.

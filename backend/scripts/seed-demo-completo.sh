@@ -14,12 +14,12 @@ if p.exists():
         if len(value)>1 and value[0]==value[-1] and value[0] in "\"'":value=value[1:-1]
         env.setdefault(key,value)
 if not env.get('ConnectionStrings__Gt'):
-    if not env.get('GT_SQL_PASSWORD'):sys.exit('Falta configuración SQL externa.')
+    if not env.get('GT_SEED_SQL_USER') or not env.get('GT_SEED_SQL_PASSWORD'):sys.exit('Faltan GT_SEED_SQL_USER y GT_SEED_SQL_PASSWORD externos.')
     # Connection string value quoted, supports semicolons and quote escaping in passwords.
-    secret=env['GT_SQL_PASSWORD'].replace('"','""')
-    env['ConnectionStrings__Gt']='Server=localhost,1433;Database=GtLogistica;User Id=sa;Password="'+secret+'";TrustServerCertificate=True;Encrypt=True'
+    secret=env['GT_SEED_SQL_PASSWORD'].replace('"','""')
+    user=env['GT_SEED_SQL_USER'].replace('"','""')
+    env['ConnectionStrings__Gt']='Server=localhost,1433;Database=GtLogistica;User Id="'+user+'";Password="'+secret+'";TrustServerCertificate=True;Encrypt=True'
 env.setdefault('GT_ARCHIVOS_RUTA',str(repo/'archivos'))
-env.setdefault('GT_DEMO_PASSWORD',env.get('GT_ADMIN_PASSWORD_INICIAL',''))
 if env['GT_ARCHIVOS_RUTA']=='/var/gt/archivos':
     # Con configuración Docker se comparte el volumen de la API; nunca escribir en /var del host.
     os.chdir(repo)

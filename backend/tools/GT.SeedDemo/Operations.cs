@@ -48,7 +48,7 @@ public sealed partial class Dataset
                     clock.At(month,28);
                     var f=Ok(await Get<EmitirFactura>().EjecutarAsync(new(clients[ci],"facturaA","original","cuentaCorriente",month,2026,new(2026,month,28),$"9015-{++invoice:00000000}","Servicios de transporte y distribución","15015000000001",new(2026,month,28),new(2026,month,28),null,[id],true),actor));
                     if((month==9&&i<15)||(month==10&&i<25)||(month!=9&&month!=10&&i%3==0))
-                    {clock.At(month==9?10:month,29);Ok(await Get<RegistrarCobro>().EjecutarAsync(f.Factura!.Id,new(new DateOnly(2026,month==9?10:month,29)),actor));}
+                    {int cobroMes=month==9?10:month;int cobroDia=cobroMes==11?28:29;clock.At(cobroMes,cobroDia);Ok(await Get<RegistrarCobro>().EjecutarAsync(f.Factura!.Id,new(new DateOnly(2026,cobroMes,cobroDia)),actor));}
                     else if(i==block.Item3-1)
                         Ok(await Get<AnularFactura>().EjecutarAsync(f.Factura!.Id,new("Rectificación del período facturado"),actor));
                 }
@@ -80,14 +80,14 @@ public sealed partial class Dataset
             if(net+GT.Domain.Facturacion.CalculadorImportes.IvaSobre(net,GT.Domain.Facturacion.TipoComprobante.FacturaA)!=l.Amount)
             { Console.WriteLine($"LQ{l.Id}: sin factura fletero por escala; permanece liquidación operativa.");continue; }
             int pi=20+carriers.IndexOf(l.Carrier);clock.At(l.Month,29);
-            var f=await Get<CargarFacturaProveedor>().EjecutarAsync(new(providers[pi],$"0018-{++fpNo:00000000}",new(2026,l.Month,29),"Servicios de transporte de cargas",net,"15015000000002",new DateOnly(2026,l.Month,29).AddDays(10),l.Id),Attachment(true),new(2026,11,30));
+            var f=await Get<CargarFacturaProveedor>().EjecutarAsync(new(providers[pi],$"0018-{++fpNo:00000000}",new(2026,l.Month,29),"Servicios de transporte de cargas",net,"15015000000002",new DateOnly(2026,l.Month,29).AddDays(10),l.Id),Attachment(true),new(2026,11,28));
             fletes.Add((f.Id,providers[pi],f.ImporteTotal,l.Month));
         }
         var normal=new List<(int Factura,int Proveedor,decimal Total,int Month)>();
         for(int i=0;i<90;i++)
         {
             int month=8+i%4;clock.At(month,28);
-            var f=await Get<CargarFacturaProveedor>().EjecutarAsync(new(providers[i%20],$"0024-{i+1:00000000}",new(2026,month,15),Presentation.Expenses[i%Presentation.Expenses.Length],50000m+random.Next(500000)+i%99/100m,"15015000000003",new(2026,month,28)),Attachment(i%3==0),new(2026,11,30));
+            var f=await Get<CargarFacturaProveedor>().EjecutarAsync(new(providers[i%20],$"0024-{i+1:00000000}",new(2026,month,15),Presentation.Expenses[i%Presentation.Expenses.Length],50000m+random.Next(500000)+i%99/100m,"15015000000003",new(2026,month,28)),Attachment(i%3==0),new(2026,11,28));
             normal.Add((f.Id,providers[i%20],f.ImporteTotal,month));
         }
         //Manual fuera de las LQ reservadas para OPP, con saldo parcial y pagos septiembre en octubre.
@@ -95,12 +95,12 @@ public sealed partial class Dataset
         foreach(var l in liquidations.Where(l=>!(l.Month<=10&&carriers.IndexOf(l.Carrier)<10)))
         {
             if(li%4==0){li++;continue;}
-            int month=l.Month==9?10:l.Month;clock.At(month,30);
-            Ok(await Get<RegistrarOrdenDePago>().EjecutarAsync(l.Id,new(new DateOnly(2026,month,29),li%3==0?l.Amount:decimal.Round(l.Amount/2m,2),true),actor));li++;db.ChangeTracker.Clear();
+            int month=l.Month==9?10:l.Month;clock.At(month,month==11?28:30);
+            Ok(await Get<RegistrarOrdenDePago>().EjecutarAsync(l.Id,new(new DateOnly(2026,month,month==11?28:29),li%3==0?l.Amount:decimal.Round(l.Amount/2m,2),true),actor));li++;db.ChangeTracker.Clear();
         }
         //Caja real del actor demo; ningún usuario existente comparte este responsable.
         clock.At(8,1);int cash=Ok(await Get<AbrirCaja>().EjecutarAsync(new(90000000m),actor)).Caja!.Id;
-        int secondActor=await db.Usuarios.Where(u=>u.Username=="tesoreria").Select(u=>u.Id).SingleAsync();
+        int secondActor=await db.Usuarios.Where(u=>u.UsernameNormalizado=="TESORERIA").Select(u=>u.Id).SingleAsync();
         int secondCash=Ok(await Get<AbrirCaja>().EjecutarAsync(new(5000000m),secondActor)).Caja!.Id;
         for(int i=0;i<180;i++)
         {int month=8+i%4;clock.At(month,1+i%28);Ok(await Get<RegistrarMovimiento>().EjecutarAsync(i%2==0?cash:secondCash,new(i%3==0?"egreso":"ingreso",20000m+random.Next(200000)+i%99/100m,i%3==0?Presentation.Expenses[i%Presentation.Expenses.Length]:"Ingreso por servicios de transporte",null,null),i%2==0?actor:secondActor));}
@@ -108,26 +108,26 @@ public sealed partial class Dataset
             .Concat(normal.Take(20).Select(f=>new{Facturas=new[]{f.Factura},f.Proveedor,f.Total,f.Month,Fletero=false})).ToArray();
         for(int i=0;i<targets.Length;i++)
         {
-            var f=targets[i];int month=f.Month==9?10:f.Month;clock.At(month,30);
+            var f=targets[i];int month=f.Month==9?10:f.Month;int paymentDay=month==11?28:29;clock.At(month,month==11?28:30);
             MedioEntrada[] means;
             if(!f.Fletero&&i%5==0)means=[new EfectivoEntrada(Key(10000+i),f.Total)];
-            else if(!f.Fletero&&i%5==1)means=[new TransferenciaEntrada(Key(10000+i),f.Total,new DateOnly(2026,month,29),"0000000000000000000001","0000000000000000000002",$"TR-{150150+i:00000000}","Pago por transferencia bancaria")];
+            else if(!f.Fletero&&i%5==1)means=[new TransferenciaEntrada(Key(10000+i),f.Total,new DateOnly(2026,month,paymentDay),"0000000000000000000001","0000000000000000000002",$"TR-{150150+i:00000000}","Pago por transferencia bancaria")];
             else
             {
                 var expiry=new DateOnly(2026,month,30).AddDays(10+i%30);
-                if(f.Fletero||i%2==0)means=[new ChequeEntrada(Key(10000+i),f.Total,banks[i%6],$"{15015000+i*2:00000000}",new(2026,month,29),expiry,"Pago diferido a proveedor")];
+                if(f.Fletero||i%2==0)means=[new ChequeEntrada(Key(10000+i),f.Total,banks[i%6],$"{15015000+i*2:00000000}",new(2026,month,paymentDay),expiry,"Pago diferido a proveedor")];
                 else
                 {
                     var first=decimal.Round(f.Total/2,2);
-                    means=[new ChequeEntrada(Key(10000+i),first,banks[i%6],$"{15015000+i*2:00000000}",new(2026,month,29),expiry,"Pago diferido a proveedor"),new ChequeEntrada(Key(11000+i),f.Total-first,banks[(i+1)%6],$"{15015001+i*2:00000000}",new(2026,month,29),expiry,"Pago diferido a proveedor")];
+                    means=[new ChequeEntrada(Key(10000+i),first,banks[i%6],$"{15015000+i*2:00000000}",new(2026,month,paymentDay),expiry,"Pago diferido a proveedor"),new ChequeEntrada(Key(11000+i),f.Total-first,banks[(i+1)%6],$"{15015001+i*2:00000000}",new(2026,month,paymentDay),expiry,"Pago diferido a proveedor")];
                 }
             }
-            var result=await Get<GenerarOrdenProveedor>().EjecutarAsync(new(Key(20000+i),f.Proveedor,new(2026,month,29),"Pago de comprobantes del período",f.Facturas,means,f.Total,true),actor,true);
+            var result=await Get<GenerarOrdenProveedor>().EjecutarAsync(new(Key(20000+i),f.Proveedor,new(2026,month,paymentDay),"Pago de comprobantes del período",f.Facturas,means,f.Total,true),actor,true);
             if(result.EstadoHttp!=201)throw new InvalidOperationException("OPP no creada.");
             if((i%7==0||i==20) && (f.Fletero||i%5!=1))
             {
                 using var json=System.Text.Json.JsonDocument.Parse(result.Json);int id=json.RootElement.GetProperty("id").GetInt32();
-                clock.At(11,30);
+                clock.At(11,28);
                 await Get<AnularOrdenProveedor>().EjecutarAsync(id,new(Key(30000+i),"Reversión por reprogramación del pago",true),i==20?secondActor:actor,true);
             }
             db.ChangeTracker.Clear();
@@ -136,7 +136,7 @@ public sealed partial class Dataset
         var checks=await db.Cheques.Where(c=>ownOrders.Contains(c.OrdenPagoProveedorId)&&c.EstadoCheque==EstadoCheque.Pendiente).OrderBy(c=>c.Id).Take(10).Select(c=>c.Id).ToListAsync();
         for(int i=0;i<checks.Count;i++)
         {
-            clock.At(11,30);
+            clock.At(11,28);
             await Get<CambiarEstadoChequePago>().EjecutarAsync(checks[i],new(EstadoCheque.Pendiente,EstadoCheque.Entregado),actor);
             if(i%3==0)
             {
@@ -187,7 +187,7 @@ public sealed partial class Dataset
         for(int i=0;i<vehicles.Count;i++)if(i%20>=16)Ok(await Get<GT.Application.Flota.DarDeBajaVehiculo>().EjecutarAsync(vehicles[i]));
         for(int i=16;i<20;i++)Ok(await Get<GT.Application.Choferes.Transportistas.DarDeBajaTransportista>().EjecutarAsync(carriers[i]));
         for(int i=30;i<35;i++)Ok(await Get<GT.Application.Viajes.Clientes.DarDeBajaCliente>().EjecutarAsync(clients[i]));
-        clock.At(11,30);
+        clock.At(11,28);
         var close=Ok(await Get<ConsultarResumenDeCierre>().EjecutarAsync(secondCash,secondActor));
         Ok(await Get<CerrarCaja>().EjecutarAsync(secondCash,new(true,close.Resumen!.SaldoFinal),secondActor));
         clock.At(10,21);

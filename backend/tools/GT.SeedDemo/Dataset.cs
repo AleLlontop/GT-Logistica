@@ -23,12 +23,12 @@ namespace GT.SeedDemo;
 public sealed partial class Dataset(IServiceProvider services,DemoClock clock)
 {
     public const string Mark="DEMO015";
-    public const int Version=2;
+    public const int Version=4;
     readonly GtDbContext db=services.GetRequiredService<GtDbContext>();
     readonly Random random=new(15015);
     readonly Ownership ownership=services.GetRequiredService<Ownership>();
     public const string AdminUsername="administrador";
-    static readonly string[] Usernames=[AdminUsername,"gerencia","operaciones","tesoreria"];
+    static readonly (string Name,string Role)[] UserProfiles=[(AdminUsername,CodigosRol.AdministradorSistema),("gerencia",CodigosRol.Gerencia),("operaciones",CodigosRol.Trafico),("tesoreria",CodigosRol.Administracion)];
     T Get<T>() where T:notnull { db.ChangeTracker.Clear(); return services.GetRequiredService<T>(); }
     static T Ok<T>(T result)
     {
@@ -51,34 +51,41 @@ public sealed partial class Dataset(IServiceProvider services,DemoClock clock)
     {
         var ready=ownership.Current;
         if(ready is { Complete:true } && ready.Version==Version)
-        { await Validate();Console.WriteLine("Dataset DEMO015 existente. No se generan registros.");return; }
+        { await ValidateUsers(requireAll:true); await Validate();Console.WriteLine("Dataset DEMO015 existente. No se generan registros.");return; }
         if(ready is not null || await db.Usuarios.AnyAsync(u=>u.Username.StartsWith("demo.DEMO015")))
             throw new InvalidOperationException("Dataset DEMO incompleto o de otra versión; usá --reset-demo --confirm. No se regenera automáticamente.");
         await Preflight();
-        var reserved=Enumerable.Range(0,30).SelectMany(i=>new[]{Key(20000+i),Key(30000+i)}).ToArray();
+        var reserved=Enumerable.Range(0,30).SelectMany(i=>new[]{Key(20000+i),Key(30000+i)})
+            .Concat(Enumerable.Range(0,120).Select(i=>Key(60000+i)))
+            .Concat(Enumerable.Range(0,100).Select(i=>Key(80000+i))).ToArray();
         if(await db.ResultadosOperacionPago.AnyAsync(r=>reserved.Contains(r.Clave)))
             throw new InvalidOperationException("Hay claves económicas reservadas DEMO015 existentes sin marca de versión válida. No se reaplican ni se anulan operaciones.");
         generated=true;
         Console.WriteLine($"Creando DEMO015 versión{Version}: pertenencia por PK técnica; fallo deja metadata incompleta y requiere reset explícito.");
         var pass=Environment.GetEnvironmentVariable("GT_DEMO_PASSWORD");
-        if(string.IsNullOrEmpty(pass))throw new InvalidOperationException("Definí GT_DEMO_PASSWORD externa para las cuentas locales demo.");
-        var hash=Get<GT.Infrastructure.Seguridad.IHasheadorPassword>().Hashear(pass);
-        var roles=await db.Roles.ToListAsync();
-        if(roles.Count==0)throw new InvalidOperationException("Faltan semillas estructurales. Ejecutá --prepare.");
+        await ValidateUsers(checkCash:true);
+        var normalizedUsers=UserProfiles.Select(p=>p.Name.ToUpperInvariant()).ToArray();
+        if(await db.Usuarios.CountAsync(u=>normalizedUsers.Contains(u.UsernameNormalizado))<UserProfiles.Length && (pass is null || pass.Length<8))
+            throw new InvalidOperationException("Definí GT_DEMO_PASSWORD externa de al menos ocho caracteres para las cuentas nuevas.");
         await ownership.Start(db);
-        foreach(var pair in new[]{(AdminUsername,CodigosRol.AdministradorSistema),("gerencia",CodigosRol.Gerencia),("operaciones",CodigosRol.Trafico),("tesoreria",CodigosRol.Administracion)})
+        foreach(var pair in UserProfiles)
         {
-            var name=pair.Item1;
-            var user=new Usuario{Username=name,UsernameNormalizado=name.ToUpperInvariant(),Email=name+"@gtlogistica.invalid",EmailNormalizado=(name+"@gtlogistica.invalid").ToLowerInvariant(),PasswordHash=hash,FechaAlta=clock.Now.UtcDateTime,PasswordActualizadaEn=clock.Now.UtcDateTime,Roles=[roles.Single(r=>r.Codigo==pair.Item2)]};
-            await Save(user);if(actor==0)actor=user.Id;
+            var user=await db.Usuarios.SingleOrDefaultAsync(u=>u.UsernameNormalizado==pair.Name.ToUpperInvariant());
+            if(user is null)
+            {
+                Ok(await Get<GT.Application.Usuarios.CrearUsuario>().EjecutarAsync(new(pair.Name,pair.Name+"@gtlogistica.invalid",pass,"activo",[pair.Role],null)));
+                user=await db.Usuarios.SingleAsync(u=>u.UsernameNormalizado==pair.Name.ToUpperInvariant());
+            }
+            if(pair.Name==AdminUsername)actor=user.Id;
         }
         if(!await db.EmpresaEmisora.AnyAsync()) await Save(new GT.Domain.Facturacion.EmpresaEmisora{RazonSocial="G&T Logística S.A.",Cuit=Cuit(98000001),Domicilio="Av. 44 1850, La Plata",CondicionIva="Responsable inscripto",PuntoDeVenta="9015",Email="administracion@gtlogistica.invalid"});
         else if((await db.EmpresaEmisora.SingleAsync()).ObligatoriosFaltantes().Count>0)throw new InvalidOperationException("Empresa emisora existente incompleta. No se modifica configuración no DEMO.");
         await Masters();
+        await HistoricalOperations();
         await Operations();
         await Validate();
         await ownership.Complete(db);
-        Console.WriteLine($"Dataset DEMO015 v{Version} listo. Cuenta administradora local: {AdminUsername}; contraseña externa GT_DEMO_PASSWORD.");
+        Console.WriteLine($"Dataset DEMO015 v{Version} listo. Las cuentas existentes conservan sus contraseñas.");
     }
     readonly List<int> people=[],drivers=[],driverCarriers=[],carriers=[],clients=[],vehicles=[],types=[],providers=[],banks=[];
     async Task Masters()
@@ -162,7 +169,24 @@ public sealed partial class Dataset(IServiceProvider services,DemoClock clock)
         var plates=Enumerable.Range(150,75).Select(i=>$"ZZ{i:000}ZZ").ToArray();
         if(await db.Personas.AnyAsync(p=>dnis.Contains(p.Dni)) || await db.Clientes.AnyAsync(c=>cuits.Contains(c.Cuit))
             || await db.Transportistas.AnyAsync(t=>carrierCuits.Contains(t.Cuit)) || await db.Proveedores.AnyAsync(p=>providerCuits.Contains(p.Cuit))
-            || await db.Vehiculos.AnyAsync(v=>plates.Contains(v.Patente)) || await db.Usuarios.AnyAsync(u=>Usernames.Contains(u.Username)))
+            || await db.Vehiculos.AnyAsync(v=>plates.Contains(v.Patente)))
             throw new InvalidOperationException("Identificador reservado ocupado por datos sin metadata DEMO015. No se adopta ni modifica ningún registro ajeno.");
+    }
+    async Task ValidateUsers(bool requireAll=false,bool checkCash=false)
+    {
+        foreach(var (name,role) in UserProfiles)
+        {
+            var definition=await db.Roles.Include(r=>r.Permisos).SingleOrDefaultAsync(r=>r.Codigo==role);
+            if(definition is null)throw new InvalidOperationException("Falta un rol estructural requerido para el seed.");
+            var expected=GT.Infrastructure.DatosIniciales.SembradorInicial.PermisosInicialesDe(role).ToHashSet(StringComparer.Ordinal);
+            if(expected.Count==0 || !expected.SetEquals(definition.Permisos.Select(p=>p.Codigo)))
+                throw new InvalidOperationException($"El rol {role} tiene permisos incompatibles; no se modificó.");
+            var user=await db.Usuarios.Include(u=>u.Roles).SingleOrDefaultAsync(u=>u.UsernameNormalizado==name.ToUpperInvariant());
+            if(user is null) { if(requireAll)throw new InvalidOperationException($"Falta la cuenta {name} requerida."); continue; }
+            if(!user.PuedeAutenticarse || user.PasswordTemporalGeneradaEn is not null || user.Roles.Count!=1 || user.Roles.Single().Codigo!=role)
+                throw new InvalidOperationException($"La cuenta {name} existente tiene estado o roles incompatibles; no se modificó.");
+            if(checkCash && (name==AdminUsername || name=="tesoreria") && await db.Cajas.AnyAsync(c=>c.UsuarioResponsableId==user.Id && c.Estado==GT.Domain.Caja.EstadoCaja.Abierta))
+                throw new InvalidOperationException($"La cuenta {name} ya tiene una caja abierta; no se usará para generar movimientos.");
+        }
     }
 }

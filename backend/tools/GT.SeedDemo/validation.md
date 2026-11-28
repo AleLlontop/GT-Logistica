@@ -189,3 +189,9 @@ Archivos a versionar: README.md, docker-compose.yml, backend/scripts/seed-demo-c
 los archivos fuente de backend/tools/GT.SeedDemo (csproj, C#, Dockerfile, README, validation y smoke.py).
 Sin commit/push ni staging. Sin .env, hashes, credenciales, dumps, MDF/LDF/BAK, TRX, capturas, bin/obj,
 node_modules o dist en el diff. Los datos permanecen sólo en volúmenes locales.
+# Actualización de validación de versión 4
+
+La validación de la ampliación histórica y sus conteos mensuales están registrados en
+[`presentation-validation.md`](presentation-validation.md). La ejecución usó una base
+SQL local aislada y una cuenta SQL dedicada; no se conectó al VPS. La documentación
+que sigue conserva los resultados de versiones anteriores y no describe la versión 4.

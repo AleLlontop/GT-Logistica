@@ -1,4 +1,6 @@
 using System.Data;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -10,8 +12,13 @@ namespace GT.SeedDemo;
 
 public sealed partial class Dataset
 {
-    internal static readonly string[] Forbidden = ["DEMO", "TEST", "PRUEBA", "FAKE", "SAMPLE"];
-    internal static bool ContainsForbidden(string value) => Forbidden.Any(word => value.Contains(word, StringComparison.OrdinalIgnoreCase));
+    internal static readonly string[] Forbidden = ["DEMO", "TEST", "PRUEBA", "FAKE", "SAMPLE", "MOCK", "FICTICIO", "SINTETICO"];
+    internal static bool ContainsForbidden(string value)
+    {
+        var normalized = new string(value.Normalize(NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
+        return Forbidden.Any(word => normalized.Contains(word, StringComparison.OrdinalIgnoreCase));
+    }
     internal static bool Visible(IEntityType entity, IProperty property) => property.ClrType == typeof(string)
         && entity.GetTableName() != "ResultadosOperacionPago" // Canon y replay internos, no se vuelcan como texto a la UI.
         && property.Name is not ("PasswordHash" or "DocumentoRuta" or "ArchivoRuta");
@@ -26,14 +33,26 @@ public sealed partial class Dataset
         var own=Owned(rows);
         var scope=own.ToHashSet();
         // También se muestran configuración y catálogos compartidos referidos por las filas.
-        bool changed;
-        do
+        // Índice por clave principal: evita recorrer todas las filas por cada FK del grafo.
+        var parents=new Dictionary<IKey,ILookup<string,EntityEntry>>();
+        var pending=new Queue<EntityEntry>(scope);
+        static string KeyValues(IEnumerable<object?> values)=>JsonSerializer.Serialize(values.ToArray());
+        while(pending.TryDequeue(out var row))
         {
-            changed=false;
-            foreach(var row in scope.ToArray())
             foreach(var fk in row.Metadata.GetForeignKeys())
-            foreach(var parent in rows.Where(p=>Refers(row,fk,p)))changed |= scope.Add(parent);
-        }while(changed);
+            {
+                var values=fk.Properties.Select(p=>row.Property(p.Name).CurrentValue).ToArray();
+                if(values.Any(v=>v is null))continue;
+                if(!parents.TryGetValue(fk.PrincipalKey,out var index))
+                {
+                    index=rows.Where(p=>fk.PrincipalEntityType.IsAssignableFrom(p.Metadata))
+                        .ToLookup(p=>KeyValues(fk.PrincipalKey.Properties.Select(k=>p.Property(k.Name).CurrentValue)));
+                    parents.Add(fk.PrincipalKey,index);
+                }
+                foreach(var parent in index[KeyValues(values)])
+                    if(scope.Add(parent))pending.Enqueue(parent);
+            }
+        }
         foreach(var issuer in rows.Where(r=>r.Metadata.GetTableName()=="EmpresaEmisora"))scope.Add(issuer);
         int fields=0, records=0;
         var failures=new List<string>();
@@ -59,7 +78,7 @@ public sealed partial class Dataset
                 SELECT v.campo, {displayedKey} AS pk
                 FROM {table} t CROSS APPLY (VALUES {values}) v(campo,texto)
                 WHERE EXISTS (SELECT 1 FROM OPENJSON(@keys) WITH ({keySchema}) j WHERE {keyFilter})
-                AND EXISTS (SELECT 1 FROM OPENJSON(@words) w WHERE CHARINDEX(w.value,UPPER(v.texto COLLATE Latin1_General_100_CI_AS))>0)
+                AND EXISTS (SELECT 1 FROM OPENJSON(@words) w WHERE CHARINDEX(w.value COLLATE Latin1_General_100_CI_AI,v.texto COLLATE Latin1_General_100_CI_AI)>0)
                 """;
             command.Parameters.Add(new SqlParameter("@keys",SqlDbType.NVarChar,-1){Value=JsonSerializer.Serialize(keys)});
             command.Parameters.Add(new SqlParameter("@words",SqlDbType.NVarChar,-1){Value=JsonSerializer.Serialize(Forbidden)});

@@ -35,9 +35,9 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       GT_SEED_DEMO: ${GT_SEED_DEMO:-true}
-      ConnectionStrings__Gt: Server=sqlserver,1433;Database=GtLogistica;User Id=sa;Password=${GT_SQL_PASSWORD};TrustServerCertificate=True;Encrypt=True
+      ConnectionStrings__Gt: Server=sqlserver,1433;Database=GtLogistica;User Id=${GT_SEED_SQL_USER:-};Password=${GT_SEED_SQL_PASSWORD:-};TrustServerCertificate=True;Encrypt=True
       GT_ADMIN_PASSWORD_INICIAL: ${GT_ADMIN_PASSWORD_INICIAL:-}
-      GT_DEMO_PASSWORD: ${GT_DEMO_PASSWORD:-${GT_ADMIN_PASSWORD_INICIAL:-}}
+      GT_DEMO_PASSWORD: ${GT_DEMO_PASSWORD:-}
       GT_ARCHIVOS_RUTA: /var/gt/archivos
     volumes:
       - archivos-documentacion:/var/gt/archivos
